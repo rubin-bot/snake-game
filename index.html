@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Snake vs Apple</title>
+<style>
+  :root{
+    --bg-a:#0b1020; --bg-b:#141b33;
+    --grid-a:#171f3d; --grid-b:#12193a;
+    --panel:#0f1530cc; --panel-border:#2a3568;
+    --text:#e8ecff; --dim:#8b93c4;
+    --snake:#3ddc84; --snake-dark:#1f9d5c;
+    --apple:#ff5470; --apple-dark:#c22a44;
+    --enemy:#ff3b3b; --enemy-glow:#ff8a8a;
+    --speed:#ffd23f; --shield:#3fa9ff;
+    --danger:#ff4d6d; --ok:#3ddc84;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; min-height:100%;
+    display:flex; flex-direction:column; align-items:center; gap:14px;
+    padding:18px 12px 28px;
+    background:radial-gradient(1200px 800px at 50% -10%, var(--bg-b), var(--bg-a) 60%);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+  }
+  h1{
+    margin:4px 0 0; font-size:22px; letter-spacing:0.5px; font-weight:700;
+    display:flex; align-items:center; gap:8px;
+  }
+  h1 .apple-emoji{filter:drop-shadow(0 0 6px var(--apple));}
+  .subtitle{color:var(--dim); font-size:12.5px; margin-top:-8px; text-align:center; max-width:520px;}
+
+  .hud{
+    width:100%; max-width:560px;
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+    flex-wrap:wrap;
+  }
+  .hud-group{display:flex; gap:8px; flex-wrap:wrap;}
+  .chip{
+    background:var(--panel); border:1px solid var(--panel-border);
+    border-radius:10px; padding:6px 10px; font-size:13px;
+    display:flex; align-items:center; gap:6px; backdrop-filter: blur(4px);
+  }
+  .chip b{font-variant-numeric:tabular-nums;}
+  .lives{color:var(--danger);}
+  .score-chip b{color:var(--speed);}
+  .high-chip b{color:#c9a8ff;}
+
+  .board-wrap{
+    position:relative;
+    border-radius:16px;
+    padding:10px;
+    background:linear-gradient(180deg,#182047,#0d1330);
+    border:1px solid var(--panel-border);
+    box-shadow:0 20px 60px -20px #000a, inset 0 0 0 1px #ffffff08;
+  }
+  canvas{
+    display:block; border-radius:10px;
+    background:repeating-conic-gradient(var(--grid-a) 0% 25%, var(--grid-b) 0% 50%) 0 0/48px 48px;
+    touch-action:none;
+    max-width:min(88vw,528px);
+    height:auto;
+  }
+
+  .overlay{
+    position:absolute; inset:10px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    background:#060915d0; backdrop-filter: blur(2px);
+    flex-direction:column; gap:10px; text-align:center; padding:20px;
+    opacity:0; pointer-events:none; transition:opacity .18s ease;
+  }
+  .overlay.show{opacity:1; pointer-events:auto;}
+  .overlay h2{margin:0; font-size:26px;}
+  .overlay p{margin:0; color:var(--dim); font-size:13.5px; max-width:360px; line-height:1.5;}
+  .overlay .big-score{font-size:15px; color:var(--text);}
+  .overlay .big-score b{color:var(--speed); font-size:20px;}
+
+  button.btn{
+    background:linear-gradient(180deg,#3ddc84,#1f9d5c);
+    color:#04160c; border:none; border-radius:10px;
+    padding:11px 22px; font-size:14.5px; font-weight:700;
+    cursor:pointer; box-shadow:0 6px 18px -6px #1f9d5c99;
+    transition:transform .08s ease;
+  }
+  button.btn:active{transform:scale(0.96);}
+  button.btn.secondary{
+    background:linear-gradient(180deg,#3fa9ff,#1e6fbf); box-shadow:0 6px 18px -6px #1e6fbf99; color:#031225;
+  }
+
+  .powerbar{
+    width:100%; max-width:560px;
+    display:flex; gap:10px; min-height:8px;
+  }
+  .power-pill{
+    flex:1; background:var(--panel); border:1px solid var(--panel-border);
+    border-radius:10px; padding:6px 10px; font-size:12px;
+    display:flex; align-items:center; gap:8px; opacity:0.35; transition:opacity .15s ease;
+  }
+  .power-pill.active{opacity:1;}
+  .power-pill .bar{flex:1; height:6px; background:#ffffff14; border-radius:4px; overflow:hidden;}
+  .power-pill .bar i{display:block; height:100%; width:100%; transform-origin:left;}
+  .power-pill.speed .bar i{background:var(--speed);}
+  .power-pill.shield .bar i{background:var(--shield);}
+  .power-pill .cd{color:var(--dim); font-variant-numeric:tabular-nums;}
+
+  .controls-hint{
+    color:var(--dim); font-size:12px; text-align:center; max-width:520px; line-height:1.6;
+  }
+  .controls-hint kbd{
+    background:#1c2450; border:1px solid #34407a; border-bottom-width:2px;
+    border-radius:5px; padding:1px 6px; font-size:11.5px; color:var(--text); font-family:inherit;
+  }
+
+  .touch-controls{
+    display:none;
+    width:100%; max-width:420px;
+    align-items:center; justify-content:space-between;
+    gap:14px; margin-top:2px;
+  }
+  .dpad{
+    display:grid; grid-template-columns:52px 52px 52px; grid-template-rows:52px 52px 52px;
+    gap:4px;
+  }
+  .dpad button{
+    background:var(--panel); border:1px solid var(--panel-border); color:var(--text);
+    border-radius:10px; font-size:20px; display:flex; align-items:center; justify-content:center;
+  }
+  .dpad button:active{background:#2a3568;}
+  .dpad .up{grid-column:2; grid-row:1;}
+  .dpad .left{grid-column:1; grid-row:2;}
+  .dpad .attack-mid{grid-column:2; grid-row:2; font-size:16px; color:var(--shield); border-color:var(--shield);}
+  .dpad .right{grid-column:3; grid-row:2;}
+  .dpad .down{grid-column:2; grid-row:3;}
+
+  .side-btns{display:flex; flex-direction:column; gap:8px;}
+  .side-btns button{
+    width:64px; height:64px; border-radius:14px; border:1px solid var(--panel-border);
+    background:var(--panel); color:var(--text); font-size:11px; font-weight:700;
+  }
+
+  @media (max-width: 620px){
+    .touch-controls{display:flex;}
+  }
+</style>
+</head>
+<body>
+
+  <h1><span class="apple-emoji">🍎</span> Snake vs Apple <span style="color:var(--dim);font-weight:400;">⚔️</span></h1>
+  <div class="subtitle">Eat the calm apples to grow. Watch out — some apples move and attack back. Grab powerups to outrun or fight them.</div>
+
+  <div class="hud">
+    <div class="hud-group">
+      <div class="chip score-chip">Score <b id="score">0</b></div>
+      <div class="chip high-chip">Best <b id="highscore">0</b></div>
+    </div>
+    <div class="hud-group">
+      <div class="chip lives" id="lives">❤️❤️❤️</div>
+      <div class="chip">Lv <b id="level">1</b></div>
+    </div>
+  </div>
+
+  <div class="powerbar">
+    <div class="power-pill speed" id="speedPill">⚡ Speed <div class="bar"><i style="width:0%"></i></div> <span class="cd" id="speedTime"></span></div>
+    <div class="power-pill shield" id="shieldPill">🛡️ Protect <div class="bar"><i style="width:0%"></i></div> <span class="cd" id="shieldTime"></span></div>
+  </div>
+
+  <div class="board-wrap">
+    <canvas id="game" width="528" height="528"></canvas>
+
+    <div class="overlay show" id="startOverlay">
+      <h2>Snake vs Apple</h2>
+      <p>Arrow keys / WASD to move. Eat green apples to grow and score. Red apples hunt you — avoid them, or grab a 🛡️ Protect powerup and press <b>Space</b> to attack and destroy nearby ones. ⚡ Speed powerups make you faster for a while.</p>
+      <button class="btn" id="startBtn">Start Game</button>
+    </div>
+
+    <div class="overlay" id="pauseOverlay">
+      <h2>Paused</h2>
+      <button class="btn" id="resumeBtn">Resume</button>
+    </div>
+
+    <div class="overlay" id="gameOverOverlay">
+      <h2 style="color:var(--danger);">Game Over</h2>
+      <p class="big-score">Score: <b id="finalScore">0</b></p>
+      <p id="newHighMsg" style="color:var(--speed); display:none;">🎉 New best score!</p>
+      <button class="btn" id="restartBtn">Play Again</button>
+    </div>
+  </div>
+
+  <div class="controls-hint">
+    Move: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp;•&nbsp;
+    Attack (while shielded): <kbd>Space</kbd> &nbsp;•&nbsp; Pause: <kbd>P</kbd>
+  </div>
+
+  <div class="touch-controls">
+    <div class="dpad">
+      <button class="up" data-dir="up">▲</button>
+      <button class="left" data-dir="left">◀</button>
+      <button class="attack-mid" id="attackBtn">⚔️</button>
+      <button class="right" data-dir="right">▶</button>
+      <button class="down" data-dir="down">▼</button>
+    </div>
+    <div class="side-btns">
+      <button id="pauseBtn">⏸ Pause</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- setup ----------
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const GRID = 22;
+  const CELL = canvas.width / GRID;
+
+  const scoreEl = document.getElementById('score');
+  const highEl = document.getElementById('highscore');
+  const livesEl = document.getElementById('lives');
+  const levelEl = document.getElementById('level');
+  const speedPill = document.getElementById('speedPill');
+  const shieldPill = document.getElementById('shieldPill');
+  const speedTimeEl = document.getElementById('speedTime');
+  const shieldTimeEl = document.getElementById('shieldTime');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreEl = document.getElementById('finalScore');
+  const newHighMsg = document.getElementById('newHighMsg');
+
+  const HIGH_KEY = 'snakeVsApple.highScore';
+  let highScore = Number(localStorage.getItem(HIGH_KEY) || 0);
+  highEl.textContent = highScore;
+
+  // ---------- state ----------
+  let snake, dir, dirQueue, moveAcc, baseInterval, score, lives, level;
+  let normalApple, enemies, powerups;
+  let shieldUntil, speedUntil, invincibleUntil, attackCooldownUntil;
+  let particles;
+  let state = 'ready'; // ready | playing | paused | gameover
+  let lastTime = 0;
+  let enemySpawnTimer, powerupSpawnTimer;
+
+  const ATTACK_COOLDOWN = 2600;
+  const ATTACK_RADIUS = 2.6;
+  const SHIELD_DURATION = 8000;
+  const SPEED_DURATION = 7000;
+
+  function resetGame(){
+    const mid = Math.floor(GRID/2);
+    snake = [{x:mid-1,y:mid},{x:mid-2,y:mid},{x:mid-3,y:mid}];
+    dir = {x:1,y:0};
+    dirQueue = [];
+    moveAcc = 0;
+    baseInterval = 130;
+    score = 0;
+    lives = 3;
+    level = 1;
+    shieldUntil = 0;
+    speedUntil = 0;
+    invincibleUntil = performance.now() + 1200;
+    attackCooldownUntil = 0;
+    particles = [];
+    enemies = [];
+    powerups = [];
+    enemySpawnTimer = 6000;
+    powerupSpawnTimer = 5000;
+    normalApple = spawnEntity();
+    updateHud();
+  }
+
+  function occupied(x,y, extra){
+    if (snake.some(s=>s.x===x&&s.y===y)) return true;
+    if (normalApple && normalApple.x===x && normalApple.y===y) return true;
+    if (enemies.some(e=>e.x===x&&e.y===y)) return true;
+    if (powerups.some(p=>p.x===x&&p.y===y)) return true;
+    if (extra && extra.some(p=>p.x===x&&p.y===y)) return true;
+    return false;
+  }
+
+  function randomEmptyCell(extra){
+    let tries = 0;
+    while (tries < 400){
+      const x = Math.floor(Math.random()*GRID);
+      const y = Math.floor(Math.random()*GRID);
+      if (!occupied(x,y,extra)) return {x,y};
+      tries++;
+    }
+    return {x:0,y:0};
+  }
+
+  function spawnEntity(){
+    const c = randomEmptyCell();
+    return {x:c.x, y:c.y, wanderAcc:0};
+  }
+
+  // ---------- input ----------
+  const KEY_DIR = {
+    ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+    w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0},
+    W:{x:0,y:-1}, S:{x:0,y:1}, A:{x:-1,y:0}, D:{x:1,y:0}
+  };
+
+  function queueDir(nd){
+    const last = dirQueue.length ? dirQueue[dirQueue.length-1] : dir;
+    if (nd.x === -last.x && nd.y === -last.y) return; // no reverse
+    if (nd.x === last.x && nd.y === last.y) return;
+    if (dirQueue.length < 2) dirQueue.push(nd);
+  }
+
+  window.addEventListener('keydown', (e)=>{
+    if (KEY_DIR[e.key]){
+      e.preventDefault();
+      if (state === 'playing') queueDir(KEY_DIR[e.key]);
+      else if (state === 'ready') startGame();
+    } else if (e.key === ' '){
+      e.preventDefault();
+      if (state === 'playing') tryAttack();
+      else if (state === 'ready') startGame();
+    } else if (e.key === 'p' || e.key === 'P'){
+      togglePause();
+    }
+  });
+
+  document.querySelectorAll('.dpad [data-dir]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const map = {up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
+      if (state === 'ready') startGame();
+      if (state === 'playing') queueDir(map[btn.dataset.dir]);
+    });
+  });
+  document.getElementById('attackBtn').addEventListener('click', ()=>{
+    if (state === 'ready') startGame();
+    else tryAttack();
+  });
+  document.getElementById('pauseBtn').addEventListener('click', togglePause);
+
+  // swipe support
+  let touchStart = null;
+  canvas.addEventListener('touchstart', (e)=>{
+    const t = e.changedTouches[0];
+    touchStart = {x:t.clientX, y:t.clientY};
+  }, {passive:true});
+  canvas.addEventListener('touchend', (e)=>{
+    if (!touchStart) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+    if (Math.hypot(dx,dy) < 24){ touchStart=null; return; }
+    if (state === 'ready') startGame();
+    if (Math.abs(dx) > Math.abs(dy)) queueDir(dx>0?{x:1,y:0}:{x:-1,y:0});
+    else queueDir(dy>0?{x:0,y:1}:{x:0,y:-1});
+    touchStart = null;
+  }, {passive:true});
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('resumeBtn').addEventListener('click', togglePause);
+  document.getElementById('restartBtn').addEventListener('click', ()=>{
+    resetGame();
+    gameOverOverlay.classList.remove('show');
+    state = 'playing';
+  });
+
+  function startGame(){
+    resetGame();
+    startOverlay.classList.remove('show');
+    state = 'playing';
+  }
+
+  function togglePause(){
+    if (state === 'playing'){ state = 'paused'; pauseOverlay.classList.add('show'); }
+    else if (state === 'paused'){ state = 'playing'; pauseOverlay.classList.remove('show'); lastTime = performance.now(); }
+  }
+
+  // ---------- attack ----------
+  function tryAttack(){
+    const now = performance.now();
+    if (now > shieldUntil) return; // need active protect powerup
+    if (now < attackCooldownUntil) return;
+    attackCooldownUntil = now + ATTACK_COOLDOWN;
+    const head = snake[0];
+    let hit = false;
+    enemies = enemies.filter(en=>{
+      const d = Math.hypot(en.x-head.x, en.y-head.y);
+      if (d <= ATTACK_RADIUS){
+        hit = true;
+        score += 15;
+        spawnBurst(en.x, en.y, '#ff8a8a');
+        return false;
+      }
+      return true;
+    });
+    spawnRing(head.x, head.y);
+    if (hit) updateHud();
+  }
+
+  function spawnBurst(gx, gy, color){
+    for (let i=0;i<14;i++){
+      const ang = Math.random()*Math.PI*2;
+      const spd = 1 + Math.random()*2.2;
+      particles.push({
+        x:(gx+0.5)*CELL, y:(gy+0.5)*CELL,
+        vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd,
+        life:1, color
+      });
+    }
+  }
+  function spawnRing(gx,gy){
+    particles.push({ring:true, x:(gx+0.5)*CELL, y:(gy+0.5)*CELL, r:CELL*0.6, life:1});
+  }
+
+  // ---------- update ----------
+  function updateHud(){
+    scoreEl.textContent = score;
+    if (score > highScore){ highScore = score; highEl.textContent = highScore; }
+    livesEl.textContent = '❤️'.repeat(Math.max(lives,0)) + '🖤'.repeat(Math.max(3-lives,0));
+    levelEl.textContent = level;
+  }
+
+  function loseLife(){
+    lives--;
+    invincibleUntil = performance.now() + 1500;
+    if (lives <= 0){
+      endGame();
+    } else {
+      // shrink a bit as penalty, min length 3
+      const shrinkTo = Math.max(3, snake.length - 3);
+      snake.length = shrinkTo;
+    }
+    updateHud();
+  }
+
+  function endGame(){
+    state = 'gameover';
+    finalScoreEl.textContent = score;
+    if (score >= highScore){
+      localStorage.setItem(HIGH_KEY, String(score));
+      newHighMsg.style.display = 'block';
+    } else {
+      newHighMsg.style.display = 'none';
+    }
+    gameOverOverlay.classList.add('show');
+  }
+
+  function stepSnake(){
+    if (dirQueue.length) dir = dirQueue.shift();
+    const head = snake[0];
+    let nx = head.x + dir.x, ny = head.y + dir.y;
+    // wrap around edges
+    if (nx < 0) nx = GRID-1; else if (nx >= GRID) nx = 0;
+    if (ny < 0) ny = GRID-1; else if (ny >= GRID) ny = 0;
+
+    const now = performance.now();
+    const selfHit = snake.some((s,i)=> i>0 && s.x===nx && s.y===ny);
+    if (selfHit && now > invincibleUntil){
+      loseLife();
+      if (state !== 'playing') return;
+      return; // skip move this tick after penalty
+    }
+
+    snake.unshift({x:nx,y:ny});
+
+    let grew = false;
+    if (normalApple && nx===normalApple.x && ny===normalApple.y){
+      score += 10;
+      grew = true;
+      normalApple = spawnEntity();
+      if (score > 0 && score % 100 === 0) level++;
+    }
+
+    // powerup pickup
+    for (let i=powerups.length-1;i>=0;i--){
+      const p = powerups[i];
+      if (p.x===nx && p.y===ny){
+        if (p.kind === 'speed') speedUntil = now + SPEED_DURATION;
+        else shieldUntil = now + SHIELD_DURATION;
+        spawnBurst(p.x,p.y, p.kind==='speed'?'#ffd23f':'#3fa9ff');
+        powerups.splice(i,1);
+      }
+    }
+
+    // enemy collision
+    for (let i=enemies.length-1;i>=0;i--){
+      const en = enemies[i];
+      if (en.x===nx && en.y===ny){
+        if (now < shieldUntil){
+          score += 20;
+          spawnBurst(en.x,en.y,'#ff8a8a');
+          enemies.splice(i,1);
+        } else if (now > invincibleUntil){
+          spawnBurst(en.x,en.y,'#ff3b3b');
+          enemies.splice(i,1);
+          loseLife();
+        }
+      }
+    }
+
+    if (!grew) snake.pop();
+    updateHud();
+  }
+
+  function moveEnemies(dtMs){
+    const now = performance.now();
+    const head = snake[0];
+    enemies.forEach(en=>{
+      en.wanderAcc += dtMs;
+      en.chargeTimer = (en.chargeTimer||0) - dtMs;
+      const interval = en.charging ? 90 : 260;
+      if (en.wanderAcc < interval) return;
+      en.wanderAcc = 0;
+
+      if (en.chargeTimer !== undefined && en.chargeTimer <= 0){
+        const dist = Math.hypot(en.x-head.x, en.y-head.y);
+        en.charging = dist < 9 && Math.random() < 0.5;
+        en.chargeTimer = en.charging ? 1400 : 1800 + Math.random()*1200;
+      }
+
+      let dx = 0, dy = 0;
+      if (en.charging){
+        dx = Math.sign(head.x - en.x);
+        dy = Math.sign(head.y - en.y);
+        if (dx !== 0 && dy !== 0){ if (Math.random()<0.5) dx = 0; else dy = 0; }
+      } else {
+        if (Math.random() < 0.55){
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+          [dx,dy] = dirs[Math.floor(Math.random()*4)];
+        }
+      }
+      let nx = en.x+dx, ny = en.y+dy;
+      if (nx<0) nx=GRID-1; if (nx>=GRID) nx=0;
+      if (ny<0) ny=GRID-1; if (ny>=GRID) ny=0;
+      if (!(snake.some((s,i)=>i>0&&s.x===nx&&s.y===ny))){
+        en.x = nx; en.y = ny;
+      }
+
+      if (en.x === head.x && en.y === head.y){
+        if (now < shieldUntil){
+          score += 20; spawnBurst(en.x,en.y,'#ff8a8a'); en.dead = true;
+        } else if (now > invincibleUntil){
+          spawnBurst(en.x,en.y,'#ff3b3b'); en.dead = true; loseLife();
+        }
+      }
+    });
+    enemies = enemies.filter(e=>!e.dead);
+  }
+
+  function moveApple(dtMs){
+    if (!normalApple) return;
+    normalApple.wanderAcc += dtMs;
+    if (normalApple.wanderAcc < 420) return;
+    normalApple.wanderAcc = 0;
+    if (Math.random() < 0.6){
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      const [dx,dy] = dirs[Math.floor(Math.random()*4)];
+      let nx = normalApple.x+dx, ny = normalApple.y+dy;
+      if (nx<0) nx=GRID-1; if (nx>=GRID) nx=0;
+      if (ny<0) ny=GRID-1; if (ny>=GRID) ny=0;
+      if (!occupied(nx,ny)) { normalApple.x = nx; normalApple.y = ny; }
+    }
+  }
+
+  function maybeSpawnEnemy(dtMs){
+    enemySpawnTimer -= dtMs;
+    const cap = Math.min(1 + Math.floor(score/120), 4);
+    if (enemySpawnTimer <= 0 && enemies.length < cap){
+      enemySpawnTimer = 5500 + Math.random()*4000;
+      const c = randomEmptyCell();
+      enemies.push({x:c.x, y:c.y, wanderAcc:0, chargeTimer:1500+Math.random()*1500, charging:false});
+    }
+  }
+
+  function maybeSpawnPowerup(dtMs){
+    powerupSpawnTimer -= dtMs;
+    if (powerupSpawnTimer <= 0 && powerups.length < 2){
+      powerupSpawnTimer = 9000 + Math.random()*6000;
+      const c = randomEmptyCell();
+      const kind = Math.random() < 0.5 ? 'speed' : 'shield';
+      powerups.push({x:c.x, y:c.y, kind});
+    }
+  }
+
+  function updateParticles(dtMs){
+    const dt = dtMs/16.7;
+    particles.forEach(p=>{
+      if (p.ring){ p.r += 2.2*dt; p.life -= 0.05*dt; return; }
+      p.x += p.vx*dt; p.y += p.vy*dt; p.vx*=0.94; p.vy*=0.94; p.life -= 0.045*dt;
+    });
+    particles = particles.filter(p=>p.life>0);
+  }
+
+  function update(dtMs){
+    const now = performance.now();
+    maybeSpawnEnemy(dtMs);
+    maybeSpawnPowerup(dtMs);
+    moveApple(dtMs);
+    moveEnemies(dtMs);
+    updateParticles(dtMs);
+
+    let interval = baseInterval - (level-1)*4;
+    if (now < speedUntil) interval *= 0.55;
+    interval = Math.max(interval, 55);
+
+    moveAcc += dtMs;
+    while (moveAcc >= interval && state === 'playing'){
+      moveAcc -= interval;
+      stepSnake();
+    }
+
+    // hud timers
+    const speedLeft = Math.max(0, speedUntil - now);
+    const shieldLeft = Math.max(0, shieldUntil - now);
+    speedPill.classList.toggle('active', speedLeft>0);
+    shieldPill.classList.toggle('active', shieldLeft>0);
+    speedPill.querySelector('.bar i').style.width = (speedLeft/SPEED_DURATION*100)+'%';
+    shieldPill.querySelector('.bar i').style.width = (shieldLeft/SHIELD_DURATION*100)+'%';
+    speedTimeEl.textContent = speedLeft>0 ? (speedLeft/1000).toFixed(1)+'s' : '';
+    shieldTimeEl.textContent = shieldLeft>0 ? (shieldLeft/1000).toFixed(1)+'s' : '';
+  }
+
+  // ---------- draw ----------
+  function roundRect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+
+  function drawSnake(){
+    const now = performance.now();
+    const flashing = now < invincibleUntil && Math.floor(now/120)%2===0;
+    const shielded = now < shieldUntil;
+    snake.forEach((s,i)=>{
+      if (flashing) { ctx.globalAlpha = 0.4; }
+      const isHead = i===0;
+      const pad = isHead ? 1 : 2;
+      const grad = ctx.createLinearGradient(s.x*CELL, s.y*CELL, s.x*CELL, (s.y+1)*CELL);
+      grad.addColorStop(0, isHead ? '#69f0a3' : '#3ddc84');
+      grad.addColorStop(1, '#1f9d5c');
+      ctx.fillStyle = grad;
+      roundRect(s.x*CELL+pad, s.y*CELL+pad, CELL-pad*2, CELL-pad*2, isHead?7:5);
+      ctx.fill();
+      if (isHead){
+        ctx.fillStyle = '#04160c';
+        const ex = s.x*CELL + CELL*0.5 + dir.x*CELL*0.15;
+        const ey = s.y*CELL + CELL*0.5 + dir.y*CELL*0.15;
+        const o1x = -dir.y*CELL*0.18, o1y = dir.x*CELL*0.18;
+        ctx.beginPath(); ctx.arc(ex+o1x, ey+o1y, 2.2, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex-o1x, ey-o1y, 2.2, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    });
+    if (shielded){
+      const head = snake[0];
+      ctx.save();
+      ctx.strokeStyle = '#3fa9ffaa';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc((head.x+0.5)*CELL, (head.y+0.5)*CELL, CELL*0.85 + Math.sin(now/150)*2, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawApple(a, color, dark, glow){
+    const cx = (a.x+0.5)*CELL, cy = (a.y+0.5)*CELL;
+    ctx.save();
+    if (glow){
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 12;
+    }
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy+1, CELL*0.36, 0, Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy-CELL*0.36);
+    ctx.quadraticCurveTo(cx+3, cy-CELL*0.55, cx+1, cy-CELL*0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPowerup(p){
+    const cx = (p.x+0.5)*CELL, cy = (p.y+0.5)*CELL;
+    const now = performance.now();
+    const bob = Math.sin(now/220 + p.x)*2;
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.font = (CELL*0.62)+'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = p.kind==='speed' ? '#ffd23f' : '#3fa9ff';
+    ctx.shadowBlur = 10;
+    ctx.fillText(p.kind==='speed' ? '⚡' : '🛡️', cx, cy);
+    ctx.restore();
+  }
+
+  function drawParticles(){
+    particles.forEach(p=>{
+      if (p.ring){
+        ctx.save();
+        ctx.globalAlpha = Math.max(p.life,0);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.max(p.life,0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,canvas.width, canvas.height);
+    if (normalApple) drawApple(normalApple, '#ff5470', '#c22a44', null);
+    enemies.forEach(en=>drawApple(en, '#ff3b3b', '#7a0f1f', '#ff6b6b'));
+    powerups.forEach(drawPowerup);
+    drawSnake();
+    drawParticles();
+  }
+
+  // ---------- loop ----------
+  function loop(t){
+    if (!lastTime) lastTime = t;
+    const dt = Math.min(t - lastTime, 60);
+    lastTime = t;
+    if (state === 'playing') update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
